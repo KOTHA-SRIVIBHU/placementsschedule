@@ -1,0 +1,704 @@
+import { useState, useEffect } from 'react';
+
+function App() {
+  const [tab, setTab] = useState('dashboard');
+  const [companies, setCompanies] = useState([]);
+  const [rounds, setRounds] = useState([]);
+  const [stats, setStats] = useState({});
+  const [loading, setLoading] = useState(true);
+
+  const fetchData = async () => {
+    try {
+      const [cRes, rRes, sRes] = await Promise.all([
+        fetch('/api/companies'),
+        fetch('/api/rounds'),
+        fetch('/api/stats'),
+      ]);
+      setCompanies(await cRes.json());
+      setRounds(await rRes.json());
+      setStats(await sRes.json());
+    } catch (e) { console.error(e); }
+    finally { setLoading(false); }
+  };
+
+  useEffect(() => { fetchData(); }, []);
+
+  return (
+    <div className="min-h-screen bg-gray-50 text-gray-900">
+      <Header tab={tab} setTab={setTab} stats={stats} />
+      <main className="max-w-7xl mx-auto px-6 py-8">
+        {loading ? <Loading /> : (
+          <>
+            {tab === 'dashboard' && <Dashboard stats={stats} rounds={rounds} companies={companies} onRefresh={fetchData} setTab={setTab} />}
+            {tab === 'companies' && <CompanyList companies={companies} onRefresh={fetchData} setTab={setTab} />}
+            {tab === 'calendar' && <CalendarView rounds={rounds} />}
+            {tab === 'company-detail' && <CompanyDetail companies={companies} rounds={rounds} onRefresh={fetchData} setTab={setTab} />}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function Loading() {
+  return (
+    <div className="flex items-center justify-center h-80">
+      <div className="w-8 h-8 border-2 border-gray-200 border-t-indigo-500 rounded-full animate-spin"></div>
+    </div>
+  );
+}
+
+function Header({ tab, setTab, stats }) {
+  const navItems = [
+    { key: 'dashboard', label: 'Dashboard' },
+    { key: 'companies', label: 'Companies' },
+    { key: 'calendar', label: 'Calendar' },
+  ];
+
+  return (
+    <header className="bg-white/80 backdrop-blur-lg border-b border-gray-200/60 sticky top-0 z-50">
+      <div className="max-w-7xl mx-auto px-6">
+        <div className="flex items-center justify-between h-16">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 bg-gradient-to-br from-indigo-500 to-violet-500 rounded-lg flex items-center justify-center text-white text-xs font-bold shadow-sm">PS</div>
+            <h1 className="text-base font-semibold text-gray-800 tracking-tight">Placement<span className="text-indigo-500">Hub</span></h1>
+            <span className="bg-indigo-50 text-indigo-600 text-[11px] px-2.5 py-0.5 rounded-full font-medium border border-indigo-100/50">{stats.totalCompanies || 0}</span>
+          </div>
+          <nav className="flex gap-1 p-0.5 bg-gray-100/80 rounded-xl">
+            {navItems.map(t => (
+              <button key={t.key} onClick={() => setTab(t.key)}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${tab === t.key ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
+                {t.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function Dashboard({ stats, rounds, companies, onRefresh, setTab }) {
+  const today = new Date().toISOString().slice(0,10);
+  const upcoming = rounds.filter(r => r.status === 'scheduled' && r.date && r.date >= today).slice(0,5);
+
+  const statCards = [
+    { label: 'Companies', value: stats.totalCompanies, color: 'from-indigo-500 to-violet-500' },
+    { label: 'Total Rounds', value: stats.totalRounds, color: 'from-rose-400 to-pink-500' },
+    { label: 'Upcoming', value: stats.upcomingRounds, color: 'from-emerald-400 to-teal-500' },
+    { label: 'Rounds Done', value: stats.completedRounds, color: 'from-sky-400 to-blue-500' },
+    { label: 'TBD Rounds', value: stats.notAnnounced, color: 'from-amber-400 to-orange-500' },
+  ];
+  const companyStatCards = [
+    { label: 'Yet to Start', value: stats.yetToStart, color: 'from-gray-400 to-gray-500' },
+    { label: 'Active', value: stats.active, color: 'from-emerald-400 to-teal-500' },
+    { label: 'Completed', value: stats.completedCompanies, color: 'from-sky-400 to-blue-500' },
+  ];
+
+  return (
+    <div className="space-y-8">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-semibold text-gray-800">Overview</h2>
+          <p className="text-sm text-gray-400 mt-0.5">Placement season at a glance</p>
+        </div>
+        <button onClick={onRefresh} className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-500 hover:text-gray-700 bg-white border border-gray-200 rounded-lg hover:border-gray-300 transition-all duration-200">
+          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+          Refresh
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        {statCards.map(s => (
+          <div key={s.label} className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-all duration-200">
+            <div className="flex items-center gap-3">
+              <div className={`w-10 h-10 bg-gradient-to-br ${s.color} rounded-lg flex items-center justify-center text-white text-sm font-bold shadow-sm`}>
+                {s.value || 0}
+              </div>
+              <span className="text-sm text-gray-500">{s.label}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-3 gap-3">
+        {companyStatCards.map(s => (
+          <div key={s.label} className="bg-white rounded-xl border border-gray-100 p-3 hover:shadow-sm transition-all duration-200">
+            <div className="flex items-center gap-2">
+              <div className={`w-8 h-8 bg-gradient-to-br ${s.color} rounded-lg flex items-center justify-center text-white text-xs font-bold shadow-sm`}>{s.value || 0}</div>
+              <span className="text-xs text-gray-500">{s.label}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid md:grid-cols-2 gap-6">
+        <div className="bg-white rounded-xl border border-gray-100 p-5">
+          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center gap-2">
+            <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full"></span>
+            Upcoming Rounds
+          </h3>
+          {upcoming.length === 0 ? (
+            <div className="text-center py-10">
+              <p className="text-2xl text-gray-200 mb-2">~</p>
+              <p className="text-sm text-gray-400">No upcoming rounds</p>
+              <button onClick={() => setTab('companies')} className="mt-2 text-xs text-indigo-500 hover:text-indigo-600">Add rounds →</button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {upcoming.map(r => (
+                <div key={r.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
+                  <Countdown date={r.date} time={r.time} />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-gray-800">{r.company_name}</p>
+                    <p className="text-xs text-gray-400">{r.name} &middot; {formatDate(r.date)} {r.time}</p>
+                  </div>
+                  <span className="text-[11px] text-gray-400 bg-white px-2 py-0.5 rounded border border-gray-100">{r.venue || 'TBD'}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white rounded-xl border border-gray-100 p-5">
+          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center gap-2">
+            <span className="w-1.5 h-1.5 bg-indigo-400 rounded-full"></span>
+            Companies
+          </h3>
+          {companies.length === 0 ? (
+            <div className="text-center py-10">
+              <p className="text-2xl text-gray-200 mb-2">~</p>
+              <p className="text-sm text-gray-400">No companies yet</p>
+              <button onClick={() => setTab('companies')} className="mt-2 text-xs text-indigo-500 hover:text-indigo-600">Add your first →</button>
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {companies.slice(0,5).map(c => (
+                <button key={c.id} onClick={() => { window.selectedCompany = c.id; setTab('company-detail'); }}
+                  className="w-full flex items-center gap-3 p-2.5 rounded-lg hover:bg-gray-50 text-left transition-all duration-150 group">
+                  <div className="w-8 h-8 bg-gradient-to-br from-indigo-400 to-violet-400 rounded-lg flex items-center justify-center text-xs font-bold text-white shadow-sm">{c.name[0]}</div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-gray-700 group-hover:text-indigo-600 transition-colors truncate">{c.name}</p>
+                    <p className="text-xs text-gray-400">{c.role || 'No role'} &middot; {c.round_count || 0} rds</p>
+                  </div>
+                  <CompanyStatusBadge status={c.status} />
+                </button>
+              ))}
+              {companies.length > 5 && <p className="text-xs text-center text-gray-400 mt-2">+{companies.length - 5} more</p>}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-100 p-5">
+        <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center gap-2">
+          <span className="w-1.5 h-1.5 bg-rose-400 rounded-full"></span>
+          Activity
+        </h3>
+        {rounds.length === 0 ? (
+          <p className="text-sm text-gray-400 text-center py-6">No activity yet</p>
+        ) : (
+          <div className="space-y-1">
+            {rounds.slice(0, 8).map(r => (
+              <div key={r.id} className="flex items-center gap-3 text-sm py-2.5 border-b border-gray-50 last:border-0">
+                <StatusBadge status={r.status} />
+                <span className="font-medium text-gray-700">{r.company_name}</span>
+                <span className="text-gray-400">{r.name}</span>
+                <span className="text-gray-300 ml-auto text-xs">{r.date ? formatDate(r.date) : 'TBD'} {r.time || ''}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CompanyList({ companies, onRefresh, setTab }) {
+  const [showForm, setShowForm] = useState(false);
+  const [editCompany, setEditCompany] = useState(null);
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('all');
+
+  const filtered = companies.filter(c => {
+    const match = c.name.toLowerCase().includes(search.toLowerCase()) || c.role.toLowerCase().includes(search.toLowerCase());
+    if (filter === 'yet_to_start') return match && c.status === 'yet_to_start';
+    if (filter === 'active') return match && c.status === 'active';
+    if (filter === 'completed') return match && c.status === 'completed';
+    return match;
+  });
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-semibold text-gray-800">Companies</h2>
+          <p className="text-sm text-gray-400 mt-0.5">{companies.length} registered</p>
+        </div>
+        <button onClick={() => { setEditCompany(null); setShowForm(true); }}
+          className="flex items-center gap-1.5 px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white text-sm font-medium rounded-lg shadow-sm hover:shadow transition-all duration-200">
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+          Add
+        </button>
+      </div>
+
+      <div className="flex items-center gap-3 bg-white rounded-xl border border-gray-100 p-3">
+        <div className="relative flex-1">
+          <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+          <input type="text" placeholder="Search..." value={search} onChange={e => setSearch(e.target.value)}
+            className="w-full pl-9 pr-3 py-2 bg-gray-50 border border-gray-100 rounded-lg text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:border-indigo-300 focus:bg-white transition-colors" />
+        </div>
+        <select value={filter} onChange={e => setFilter(e.target.value)}
+          className="px-3 py-2 bg-gray-50 border border-gray-100 rounded-lg text-sm text-gray-600 focus:outline-none focus:border-indigo-300 focus:bg-white transition-colors cursor-pointer">
+          <option value="all">All</option>
+          <option value="yet_to_start">Yet to Start</option>
+          <option value="active">Active</option>
+          <option value="completed">Completed</option>
+        </select>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="bg-white rounded-xl border border-gray-100 p-16 text-center">
+          <p className="text-3xl text-gray-200 mb-3">~</p>
+          <p className="text-gray-400 mb-2">No companies found</p>
+          <button onClick={() => { setEditCompany(null); setShowForm(true); }} className="text-sm text-indigo-500 hover:text-indigo-600">Add one →</button>
+        </div>
+      ) : (
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {filtered.map(c => (
+            <div key={c.id} onClick={() => { window.selectedCompany = c.id; setTab('company-detail'); }}
+              className="bg-white rounded-xl border border-gray-100 p-4 hover:border-indigo-200 hover:shadow-sm transition-all duration-200 group cursor-pointer">
+              <div className="flex items-start justify-between mb-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-gradient-to-br from-indigo-400 to-violet-400 rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-sm">{c.name[0]}</div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-800">{c.name}</h3>
+                    <p className="text-xs text-gray-400">{c.role || 'No role'}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <CompanyStatusBadge status={c.status} />
+                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button onClick={e => { e.stopPropagation(); setEditCompany(c); setShowForm(true); }} className="p-1.5 text-gray-300 hover:text-indigo-500 rounded-lg hover:bg-indigo-50 transition-all">
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                    </button>
+                    <button onClick={async (e) => { e.stopPropagation(); if (confirm('Delete ' + c.name + '?')) { await fetch('/api/companies/' + c.id, { method: 'DELETE' }); onRefresh(); } }} className="p-1.5 text-gray-300 hover:text-red-400 rounded-lg hover:bg-red-50 transition-all">
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-3 text-xs text-gray-400 mb-3">
+                {c.package && <span className="flex items-center gap-1">💰 {c.package}</span>}
+                <span className="flex items-center gap-1">🔄 {c.round_count || 0}</span>
+                {c.location && <span className="flex items-center gap-1 truncate">📍 {c.location}</span>}
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                  <div className="h-full bg-gradient-to-r from-indigo-400 to-emerald-400 rounded-full transition-all duration-500" style={{ width: c.round_count ? `${(c.completed_rounds / c.round_count) * 100}%` : '0%' }}></div>
+                </div>
+                <span className="text-[11px] text-gray-400 font-mono">{c.completed_rounds}/{c.round_count}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {showForm && <CompanyForm company={editCompany} onClose={() => { setShowForm(false); setEditCompany(null); }} onSave={onRefresh} />}
+    </div>
+  );
+}
+
+function CompanyForm({ company, onClose, onSave }) {
+  const [form, setForm] = useState({ name: '', role: '', package: '', eligibility: '', location: '', notes: '', status: 'yet_to_start' });
+
+  useEffect(() => {
+    if (company) setForm({ name: company.name, role: company.role || '', package: company.package || '', eligibility: company.eligibility || '', location: company.location || '', notes: company.notes || '', status: company.status || 'yet_to_start' });
+  }, [company]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!form.name.trim()) return;
+    const url = company ? '/api/companies/' + company.id : '/api/companies';
+    const method = company ? 'PUT' : 'POST';
+    await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
+    onSave();
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={onClose}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6 border border-gray-100" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-5">
+          <h3 className="text-base font-semibold text-gray-800">{company ? 'Edit' : 'Add'} Company</h3>
+          <button onClick={onClose} className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-300 hover:text-gray-500 hover:bg-gray-100 transition-all">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <Input label="Company Name *" value={form.name} onChange={v => setForm({...form, name: v})} required />
+          <div className="grid grid-cols-2 gap-4">
+            <Input label="Role" value={form.role} onChange={v => setForm({...form, role: v})} />
+            <Input label="Package" value={form.package} onChange={v => setForm({...form, package: v})} />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-600 mb-1">Status</label>
+            <select value={form.status} onChange={e => setForm({...form, status: e.target.value})}
+              className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700 focus:outline-none focus:border-indigo-300 focus:bg-white transition-colors cursor-pointer">
+              <option value="yet_to_start">Yet to Start</option>
+              <option value="active">Active</option>
+              <option value="completed">Completed</option>
+            </select>
+          </div>
+          <Input label="Eligibility" value={form.eligibility} onChange={v => setForm({...form, eligibility: v})} />
+          <Input label="Location" value={form.location} onChange={v => setForm({...form, location: v})} />
+          <div>
+            <label className="block text-sm font-medium text-gray-600 mb-1">Notes</label>
+            <textarea value={form.notes} onChange={e => setForm({...form, notes: e.target.value})} rows={3}
+              className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:border-indigo-300 focus:bg-white transition-colors resize-none" />
+          </div>
+          <div className="flex gap-3 pt-1">
+            <button type="submit" className="flex-1 py-2.5 bg-indigo-500 hover:bg-indigo-600 text-white text-sm font-medium rounded-lg shadow-sm hover:shadow transition-all duration-200">{company ? 'Update' : 'Add'} Company</button>
+            <button type="button" onClick={onClose} className="px-5 py-2.5 border border-gray-200 text-gray-500 hover:text-gray-700 rounded-lg text-sm hover:bg-gray-50 transition-all">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function Input({ label, value, onChange, required }) {
+  return (
+    <div>
+      <label className="block text-sm font-medium text-gray-600 mb-1">{label}</label>
+      <input type="text" value={value} onChange={e => onChange(e.target.value)} required={required}
+        className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:border-indigo-300 focus:bg-white transition-colors" />
+    </div>
+  );
+}
+
+function CompanyDetail({ companies, rounds, onRefresh, setTab }) {
+  const [showRoundForm, setShowRoundForm] = useState(false);
+  const [editRound, setEditRound] = useState(null);
+  const [showCompanyForm, setShowCompanyForm] = useState(false);
+  const company = companies.find(c => c.id === window.selectedCompany);
+  const companyRounds = rounds.filter(r => r.company_id === window.selectedCompany);
+
+  if (!company) return (
+    <div className="text-center py-20">
+      <p className="text-3xl text-gray-200 mb-3">~</p>
+      <p className="text-gray-400">Select a company</p>
+      <button onClick={() => setTab('companies')} className="mt-3 text-sm text-indigo-500 hover:text-indigo-600">Go to companies →</button>
+    </div>
+  );
+
+  return (
+    <div className="space-y-6">
+      <button onClick={() => setTab('companies')} className="flex items-center gap-1.5 text-sm text-gray-400 hover:text-gray-600 transition-colors">
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+        Back
+      </button>
+
+      <div className="bg-white rounded-xl border border-gray-100 p-6">
+        <div className="flex items-start justify-between">
+          <div className="flex items-center gap-4">
+            <div className="w-14 h-14 bg-gradient-to-br from-indigo-400 to-violet-400 rounded-2xl flex items-center justify-center text-white text-xl font-bold shadow-sm">{company.name[0]}</div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-xl font-semibold text-gray-800">{company.name}</h2>
+                <CompanyStatusBadge status={company.status} />
+              </div>
+              <p className="text-sm text-gray-400">{company.role || 'No role specified'}</p>
+            </div>
+          </div>
+          <button onClick={() => setShowRoundForm(true)}
+            className="flex items-center gap-1.5 px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white text-sm font-medium rounded-lg shadow-sm hover:shadow transition-all duration-200">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+            Add Round
+          </button>
+        </div>
+        <div className="flex gap-1.5 mt-4">
+          <button onClick={() => { setEditCompany(company); setShowCompanyForm(true); }} className="flex items-center gap-1 px-3 py-1.5 text-xs text-gray-400 hover:text-indigo-500 hover:bg-indigo-50 border border-gray-200 rounded-lg transition-all">
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+            Edit Company
+          </button>
+        </div>
+        {company.notes && (
+          <div className="mt-4 p-3 bg-gray-50 rounded-lg border border-gray-100">
+            <p className="text-sm text-gray-500">{company.notes}</p>
+          </div>
+        )}
+      </div>
+
+      <h3 className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+        <span className="w-1.5 h-1.5 bg-rose-400 rounded-full"></span>
+        Rounds ({companyRounds.length})
+      </h3>
+
+      {companyRounds.length === 0 ? (
+        <div className="bg-white rounded-xl border border-gray-100 p-16 text-center">
+          <p className="text-3xl text-gray-200 mb-3">~</p>
+          <p className="text-gray-400">No rounds yet</p>
+          <button onClick={() => setShowRoundForm(true)} className="mt-2 text-sm text-indigo-500 hover:text-indigo-600">Add first round →</button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {companyRounds.map(r => (
+            <div key={r.id} className="bg-white rounded-xl border border-gray-100 p-4 hover:border-gray-200 hover:shadow-sm transition-all duration-200">
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-3">
+                  <RoundIcon status={r.status} />
+                  <div>
+                    <h4 className="text-sm font-semibold text-gray-800">{r.name}</h4>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      {r.date ? formatDate(r.date) : 'Date TBD'} {r.time || ''}
+                      {r.venue && <span className="text-gray-300"> &middot; {r.venue}</span>}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <StatusBadge status={r.status} />
+                  <button onClick={() => { setEditRound(r); setShowRoundForm(true); }} className="p-1.5 text-gray-300 hover:text-indigo-500 rounded-lg hover:bg-indigo-50 transition-all">
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                  </button>
+                  <button onClick={async () => { if (confirm('Delete this round?')) { await fetch('/api/rounds/' + r.id, { method: 'DELETE' }); onRefresh(); } }} className="p-1.5 text-gray-300 hover:text-red-400 rounded-lg hover:bg-red-50 transition-all">
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                  </button>
+                </div>
+              </div>
+              {r.notes && <p className="mt-2 text-xs text-gray-400 ml-9">{r.notes}</p>}
+              {r.status === 'scheduled' && r.date && (
+                <div className="mt-2 ml-9">
+                  <Countdown date={r.date} time={r.time} small />
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {showRoundForm && <RoundForm round={editRound} companyId={company.id} onClose={() => { setShowRoundForm(false); setEditRound(null); }} onSave={onRefresh} />}
+      {showCompanyForm && <CompanyForm company={company} onClose={() => setShowCompanyForm(false)} onSave={onRefresh} />}
+    </div>
+  );
+}
+
+function RoundForm({ round, companyId, onClose, onSave }) {
+  const [form, setForm] = useState({ name: '', date: '', time: '', status: 'not_announced', venue: '', notes: '' });
+
+  useEffect(() => {
+    if (round) setForm({ name: round.name, date: round.date || '', time: round.time || '', status: round.status, venue: round.venue || '', notes: round.notes || '' });
+  }, [round]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!form.name.trim()) return;
+    const url = round ? '/api/rounds/' + round.id : '/api/rounds';
+    const method = round ? 'PUT' : 'POST';
+    await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, company_id: companyId }) });
+    onSave();
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={onClose}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6 border border-gray-100" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-5">
+          <h3 className="text-base font-semibold text-gray-800">{round ? 'Edit' : 'Add'} Round</h3>
+          <button onClick={onClose} className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-300 hover:text-gray-500 hover:bg-gray-100 transition-all">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <Input label="Round Name *" value={form.name} onChange={v => setForm({...form, name: v})} required />
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-600 mb-1">Date</label>
+              <input type="date" value={form.date} onChange={e => setForm({...form, date: e.target.value})}
+                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700 focus:outline-none focus:border-indigo-300 focus:bg-white transition-colors" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-600 mb-1">Time</label>
+              <input type="time" value={form.time} onChange={e => setForm({...form, time: e.target.value})}
+                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700 focus:outline-none focus:border-indigo-300 focus:bg-white transition-colors" />
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-600 mb-1">Status</label>
+            <select value={form.status} onChange={e => setForm({...form, status: e.target.value})}
+              className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700 focus:outline-none focus:border-indigo-300 focus:bg-white transition-colors cursor-pointer">
+              <option value="not_announced">Not Announced</option>
+              <option value="scheduled">Scheduled</option>
+              <option value="completed">Completed</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+          <Input label="Venue / Link" value={form.venue} onChange={v => setForm({...form, venue: v})} />
+          <div>
+            <label className="block text-sm font-medium text-gray-600 mb-1">Notes</label>
+            <textarea value={form.notes} onChange={e => setForm({...form, notes: e.target.value})} rows={2}
+              className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:border-indigo-300 focus:bg-white transition-colors resize-none" />
+          </div>
+          <div className="flex gap-3 pt-1">
+            <button type="submit" className="flex-1 py-2.5 bg-indigo-500 hover:bg-indigo-600 text-white text-sm font-medium rounded-lg shadow-sm hover:shadow transition-all duration-200">{round ? 'Update' : 'Add'} Round</button>
+            <button type="button" onClick={onClose} className="px-5 py-2.5 border border-gray-200 text-gray-500 hover:text-gray-700 rounded-lg text-sm hover:bg-gray-50 transition-all">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function CalendarView({ rounds }) {
+  const today = new Date();
+  const [month, setMonth] = useState(today.getMonth());
+  const [year, setYear] = useState(today.getFullYear());
+
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const firstDay = new Date(year, month, 1).getDay();
+
+  const monthRounds = rounds.filter(r => {
+    if (!r.date) return false;
+    const d = new Date(r.date);
+    return d.getMonth() === month && d.getFullYear() === year;
+  });
+
+  const roundsByDate = {};
+  monthRounds.forEach(r => {
+    const day = new Date(r.date).getDate();
+    if (!roundsByDate[day]) roundsByDate[day] = [];
+    roundsByDate[day].push(r);
+  });
+
+  const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+  const navigate = (dir) => {
+    const d = new Date(year, month + dir, 1);
+    setMonth(d.getMonth());
+    setYear(d.getFullYear());
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-xl font-semibold text-gray-800">Calendar</h2>
+        <p className="text-sm text-gray-400 mt-0.5">All placement rounds</p>
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-100 p-6">
+        <div className="flex items-center justify-between mb-5">
+          <button onClick={() => navigate(-1)} className="w-8 h-8 flex items-center justify-center rounded-lg border border-gray-200 text-gray-400 hover:text-gray-600 hover:bg-gray-50 transition-all">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+          </button>
+          <h3 className="text-base font-semibold text-gray-800">{months[month]} {year}</h3>
+          <button onClick={() => navigate(1)} className="w-8 h-8 flex items-center justify-center rounded-lg border border-gray-200 text-gray-400 hover:text-gray-600 hover:bg-gray-50 transition-all">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-7 gap-1">
+          {days.map(d => <div key={d} className="text-center text-xs font-medium text-gray-400 py-2">{d}</div>)}
+          {Array.from({length: firstDay}).map((_, i) => <div key={`e-${i}`} className="min-h-[80px] p-1" />)}
+          {Array.from({length: daysInMonth}).map((_, i) => {
+            const day = i + 1;
+            const dayRounds = roundsByDate[day] || [];
+            const isToday = day === today.getDate() && month === today.getMonth() && year === today.getFullYear();
+            return (
+              <div key={day} className={`min-h-[80px] p-1.5 rounded-lg border ${isToday ? 'border-indigo-300 bg-indigo-50' : 'border-gray-100'} hover:border-indigo-200 transition-colors`}>
+                <p className={`text-xs font-medium mb-1 ${isToday ? 'text-indigo-600' : 'text-gray-400'}`}>{day}</p>
+                {dayRounds.slice(0, 2).map(r => (
+                  <div key={r.id} className={`text-[10px] px-1.5 py-0.5 rounded mb-0.5 truncate font-medium ${
+                    r.status === 'completed' ? 'bg-emerald-50 text-emerald-600' :
+                    r.status === 'cancelled' ? 'bg-red-50 text-red-500' :
+                    'bg-indigo-50 text-indigo-600'
+                  }`}>
+                    {r.company_name}
+                  </div>
+                ))}
+                {dayRounds.length > 2 && <p className="text-[10px] text-gray-400 px-1">+{dayRounds.length - 2}</p>}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-100 p-5">
+        <h3 className="text-sm font-semibold text-gray-700 mb-3">This month</h3>
+        {monthRounds.length === 0 ? (
+          <p className="text-sm text-gray-400 text-center py-6">No rounds this month</p>
+        ) : (
+          <div className="space-y-1.5">
+            {monthRounds.map(r => (
+              <div key={r.id} className="flex items-center gap-3 p-2.5 rounded-lg hover:bg-gray-50 transition-all text-sm">
+                <span className="text-xs font-mono text-gray-400 w-7 text-right">{new Date(r.date).getDate()}</span>
+                <StatusBadge status={r.status} />
+                <span className="font-medium text-gray-700">{r.company_name}</span>
+                <span className="text-gray-400">{r.name}</span>
+                <span className="text-gray-300 ml-auto">{r.time || ''}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Countdown({ date, time, small }) {
+  const target = new Date(date + 'T' + (time || '00:00'));
+  const [now, setNow] = useState(new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const diff = target - now;
+  if (diff <= 0) return <span className="text-xs text-emerald-500 font-medium">Done</span>;
+
+  const d = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const h = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+  const m = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+
+  return (
+    <div className={`font-mono font-bold ${small ? 'text-xs' : 'text-sm'} ${d === 0 ? 'text-amber-500' : 'text-emerald-500'}`}>
+      {d > 0 ? `${d}d ` : ''}{h}h {m}m
+    </div>
+  );
+}
+
+function RoundIcon({ status }) {
+  const icons = { scheduled: '◈', completed: '✓', cancelled: '✕', not_announced: '?' };
+  const colors = { scheduled: '#10b981', completed: '#3b82f6', cancelled: '#f87171', not_announced: '#f59e0b' };
+  return <span className="text-sm font-bold" style={{ color: colors[status] || '#6366f1' }}>{icons[status] || '⬡'}</span>;
+}
+
+function StatusBadge({ status }) {
+  const styles = {
+    scheduled: 'bg-emerald-50 text-emerald-600',
+    completed: 'bg-blue-50 text-blue-600',
+    cancelled: 'bg-red-50 text-red-500',
+    not_announced: 'bg-amber-50 text-amber-600',
+  };
+  const labels = { scheduled: 'Scheduled', completed: 'Completed', cancelled: 'Cancelled', not_announced: 'TBD' };
+  return <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${styles[status] || 'bg-gray-50 text-gray-500'}`}>{labels[status] || status}</span>;
+}
+
+function CompanyStatusBadge({ status }) {
+  const styles = {
+    yet_to_start: 'bg-gray-100 text-gray-500',
+    active: 'bg-emerald-50 text-emerald-600',
+    completed: 'bg-blue-50 text-blue-600',
+  };
+  const labels = { yet_to_start: 'Yet to Start', active: 'Active', completed: 'Completed' };
+  return <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${styles[status] || 'bg-gray-50 text-gray-500'}`}>{labels[status] || status}</span>;
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return '';
+  const d = new Date(dateStr + 'T00:00:00');
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+export default App;
