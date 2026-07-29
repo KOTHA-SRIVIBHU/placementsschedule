@@ -20,6 +20,20 @@ function clearPinVerified() {
   localStorage.removeItem('ph_pin_verified');
 }
 
+// ---- Hidden Companies (per-device, localStorage) ----
+function getHiddenCompanyIds() {
+  try {
+    return JSON.parse(localStorage.getItem('ph_hidden_companies') || '[]');
+  } catch { return []; }
+}
+
+function toggleHiddenCompany(id) {
+  const ids = getHiddenCompanyIds();
+  const next = ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id];
+  localStorage.setItem('ph_hidden_companies', JSON.stringify(next));
+  return next;
+}
+
 function App() {
   const [tab, setTab] = useState('dashboard');
   const [companies, setCompanies] = useState([]);
@@ -29,6 +43,12 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(isPinVerified());
   const [selectedCompanyId, setSelectedCompanyId] = useState(null);
+  const [hiddenIds, setHiddenIds] = useState(getHiddenCompanyIds());
+
+  const handleToggleHide = useCallback((id) => {
+    const next = toggleHiddenCompany(id);
+    setHiddenIds(next);
+  }, []);
 
   const fetchData = useCallback(async () => {
     try {
@@ -90,17 +110,22 @@ function App() {
     setIsAdmin(false);
   };
 
+  // Filter out hidden companies' rounds for Dashboard & Calendar
+  const hiddenSet = new Set(hiddenIds);
+  const visibleRounds = rounds.filter(r => !hiddenSet.has(r.company_id));
+  const visibleCompanies = companies.filter(c => !hiddenSet.has(c.id || c._id));
+
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900">
       <Header tab={tab} setTab={changeTab} stats={stats} isAdmin={isAdmin} onAdminLogin={handleAdminLogin} onAdminLogout={handleAdminLogout} />
       <main className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-8 pb-20 lg:pb-8">
         {loading ? <Loading /> : (
           <>
-            {tab === 'dashboard' && <Dashboard stats={stats} rounds={rounds} companies={companies} onRefresh={fetchData} setTab={changeTab} navigateToCompany={navigateToCompany} />}
-            {tab === 'companies' && <CompanyList companies={companies} onRefresh={fetchData} setTab={changeTab} isAdmin={isAdmin} navigateToCompany={navigateToCompany} />}
-            {tab === 'calendar' && <CalendarView rounds={rounds} companies={companies} navigateToCompany={navigateToCompany} />}
+            {tab === 'dashboard' && <Dashboard stats={stats} rounds={visibleRounds} companies={visibleCompanies} onRefresh={fetchData} setTab={changeTab} navigateToCompany={navigateToCompany} />}
+            {tab === 'companies' && <CompanyList companies={companies} onRefresh={fetchData} setTab={changeTab} isAdmin={isAdmin} navigateToCompany={navigateToCompany} hiddenIds={hiddenIds} onToggleHide={handleToggleHide} />}
+            {tab === 'calendar' && <CalendarView rounds={visibleRounds} companies={visibleCompanies} navigateToCompany={navigateToCompany} />}
             {tab === 'logs' && <LogsView logs={logs} onRefresh={fetchData} companies={companies} navigateToCompany={navigateToCompany} />}
-            {tab === 'company-detail' && <CompanyDetail companies={companies} rounds={rounds} onRefresh={fetchData} setTab={changeTab} isAdmin={isAdmin} selectedCompanyId={selectedCompanyId} />}
+            {tab === 'company-detail' && <CompanyDetail companies={companies} rounds={rounds} onRefresh={fetchData} setTab={changeTab} isAdmin={isAdmin} selectedCompanyId={selectedCompanyId} hiddenIds={hiddenIds} onToggleHide={handleToggleHide} />}
           </>
         )}
       </main>
@@ -378,9 +403,11 @@ function Dashboard({ stats, rounds, companies, onRefresh, setTab, navigateToComp
             {rounds.slice(0, 8).map(r => (
               <div key={r.id} onClick={() => r.company_id && navigateToCompany(r.company_id)} className="flex items-center gap-2 sm:gap-3 text-sm py-2 sm:py-2.5 border-b border-gray-50 last:border-0 cursor-pointer hover:bg-gray-50 rounded-lg px-1 -mx-1 transition-colors">
                 <StatusBadge status={r.status} />
-                <span className="font-medium text-gray-700 truncate hover:text-indigo-600 transition-colors">{r.company_name}</span>
-                <span className="text-gray-400 truncate hidden sm:inline">{r.name}</span>
-                <span className="text-gray-300 ml-auto text-[11px] sm:text-xs whitespace-nowrap">{r.date ? formatDate(r.date) : 'TBD'} {r.time || ''}</span>
+                <div className="flex-1 min-w-0">
+                  <span className="font-medium text-gray-700 truncate hover:text-indigo-600 transition-colors block">{r.company_name}</span>
+                  <span className="text-[11px] sm:text-xs text-gray-400 truncate block">{r.name}</span>
+                </div>
+                <span className="text-gray-300 ml-auto text-[11px] sm:text-xs whitespace-nowrap flex-shrink-0">{r.date ? formatDate(r.date) : 'TBD'} {r.time || ''}</span>
               </div>
             ))}
           </div>
@@ -392,7 +419,8 @@ function Dashboard({ stats, rounds, companies, onRefresh, setTab, navigateToComp
 
 /* ─────────── COMPANY LIST ─────────── */
 
-function CompanyList({ companies, onRefresh, setTab, isAdmin, navigateToCompany }) {
+function CompanyList({ companies, onRefresh, setTab, isAdmin, navigateToCompany, hiddenIds, onToggleHide }) {
+  const hiddenSet = new Set(hiddenIds || []);
   const [showForm, setShowForm] = useState(false);
   const [editCompany, setEditCompany] = useState(null);
   const [search, setSearch] = useState('');
@@ -456,19 +484,28 @@ function CompanyList({ companies, onRefresh, setTab, isAdmin, navigateToCompany 
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {filtered.map(c => (
             <div key={c.id} onClick={() => navigateToCompany(c.id)}
-              className="bg-white rounded-xl border border-gray-100 p-3 sm:p-4 hover:border-indigo-200 hover:shadow-sm transition-all duration-200 group cursor-pointer">
+              className={`bg-white rounded-xl border p-3 sm:p-4 hover:shadow-sm transition-all duration-200 group cursor-pointer ${hiddenSet.has(c.id) ? 'border-orange-200/60 opacity-60' : 'border-gray-100 hover:border-indigo-200'}`}>
               <div className="flex items-start justify-between mb-2 sm:mb-3">
                 <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-                  <div className="w-9 h-9 sm:w-10 sm:h-10 bg-gradient-to-br from-indigo-400 to-violet-400 rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-sm flex-shrink-0">{c.name[0]}</div>
+                  <div className={`w-9 h-9 sm:w-10 sm:h-10 bg-gradient-to-br ${hiddenSet.has(c.id) ? 'from-gray-300 to-gray-400' : 'from-indigo-400 to-violet-400'} rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-sm flex-shrink-0`}>{c.name[0]}</div>
                   <div className="min-w-0">
                     <h3 className="text-sm font-semibold text-gray-800 truncate">{c.name}</h3>
                     <p className="text-[11px] sm:text-xs text-gray-400 truncate">{c.role || 'No role'}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-1 flex-shrink-0">
+                  {hiddenSet.has(c.id) && <span className="text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded-full font-medium whitespace-nowrap bg-orange-50 text-orange-400 border border-orange-200">Hidden</span>}
                   <CompanyStatusBadge status={c.status} />
+                  <button onClick={e => { e.stopPropagation(); onToggleHide(c.id); }} className={`p-1.5 rounded-lg transition-all ${hiddenSet.has(c.id) ? 'text-orange-400 hover:text-emerald-500 hover:bg-emerald-50' : 'text-gray-300 hover:text-orange-400 hover:bg-orange-50'}`} title={hiddenSet.has(c.id) ? 'Unhide' : 'Hide'}>
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      {hiddenSet.has(c.id)
+                        ? <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                        : <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                      }
+                    </svg>
+                  </button>
                   {isAdmin && (
-                    <div className="flex gap-0.5 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity ml-1">
+                    <div className="flex gap-0.5 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                       <button onClick={e => { e.stopPropagation(); handleAdminAction(() => { setEditCompany(c); setShowForm(true); }); }} className="p-1.5 text-gray-300 hover:text-indigo-500 rounded-lg hover:bg-indigo-50 transition-all">
                         <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                       </button>
@@ -573,7 +610,8 @@ function Input({ label, value, onChange, required }) {
 
 /* ─────────── COMPANY DETAIL ─────────── */
 
-function CompanyDetail({ companies, rounds, onRefresh, setTab, isAdmin, selectedCompanyId }) {
+function CompanyDetail({ companies, rounds, onRefresh, setTab, isAdmin, selectedCompanyId, hiddenIds, onToggleHide }) {
+  const isHidden = (hiddenIds || []).includes(selectedCompanyId);
   const [showRoundForm, setShowRoundForm] = useState(false);
   const [editRound, setEditRound] = useState(null);
   const [showCompanyForm, setShowCompanyForm] = useState(false);
@@ -615,14 +653,29 @@ function CompanyDetail({ companies, rounds, onRefresh, setTab, isAdmin, selected
             </button>
           )}
         </div>
-        {isAdmin && (
-          <div className="flex gap-1.5 mt-3 sm:mt-4">
+        {isHidden && (
+          <div className="mt-3 p-2.5 bg-orange-50 border border-orange-200 rounded-lg flex items-center gap-2">
+            <svg className="w-4 h-4 text-orange-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" /></svg>
+            <p className="text-xs text-orange-600">Hidden from your Dashboard & Calendar. Tap unhide below to show again.</p>
+          </div>
+        )}
+        <div className="flex gap-1.5 mt-3 sm:mt-4 flex-wrap">
+          {isAdmin && (
             <button onClick={() => setShowCompanyForm(true)} className="flex items-center gap-1 px-3 py-1.5 text-xs text-gray-400 hover:text-indigo-500 hover:bg-indigo-50 border border-gray-200 rounded-lg transition-all">
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
               Edit Company
             </button>
-          </div>
-        )}
+          )}
+          <button onClick={() => onToggleHide(selectedCompanyId)} className={`flex items-center gap-1 px-3 py-1.5 text-xs border rounded-lg transition-all ${isHidden ? 'text-emerald-500 hover:text-emerald-600 hover:bg-emerald-50 border-emerald-200' : 'text-orange-400 hover:text-orange-500 hover:bg-orange-50 border-gray-200'}`}>
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              {isHidden
+                ? <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                : <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+              }
+            </svg>
+            {isHidden ? 'Unhide' : 'Hide'}
+          </button>
+        </div>
         {/* Company info pills */}
         <div className="flex flex-wrap gap-2 mt-3 sm:mt-4 text-xs text-gray-500">
           {company.package && <span className="bg-gray-50 border border-gray-100 px-2.5 py-1 rounded-lg">💰 {company.package}</span>}
