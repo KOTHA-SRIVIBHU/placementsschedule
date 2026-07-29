@@ -48,10 +48,37 @@ function App() {
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  const navigateToCompany = (id) => {
+  // Browser history management for mobile back button
+  const changeTab = useCallback((newTab) => {
+    setTab(prev => {
+      if (prev !== newTab) {
+        history.pushState({ tab: newTab }, '', '');
+      }
+      return newTab;
+    });
+  }, []);
+
+  useEffect(() => {
+    // Set initial history state
+    history.replaceState({ tab: 'dashboard' }, '', '');
+
+    const handlePopState = (e) => {
+      if (e.state && e.state.tab) {
+        setTab(e.state.tab);
+        if (e.state.companyId) setSelectedCompanyId(e.state.companyId);
+      } else {
+        setTab('dashboard');
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const navigateToCompany = useCallback((id) => {
     setSelectedCompanyId(id);
     setTab('company-detail');
-  };
+    history.pushState({ tab: 'company-detail', companyId: id }, '', '');
+  }, []);
 
   const handleAdminLogin = () => {
     savePinVerified();
@@ -65,19 +92,19 @@ function App() {
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900">
-      <Header tab={tab} setTab={setTab} stats={stats} isAdmin={isAdmin} onAdminLogin={handleAdminLogin} onAdminLogout={handleAdminLogout} />
+      <Header tab={tab} setTab={changeTab} stats={stats} isAdmin={isAdmin} onAdminLogin={handleAdminLogin} onAdminLogout={handleAdminLogout} />
       <main className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-8 pb-20 lg:pb-8">
         {loading ? <Loading /> : (
           <>
-            {tab === 'dashboard' && <Dashboard stats={stats} rounds={rounds} companies={companies} onRefresh={fetchData} setTab={setTab} navigateToCompany={navigateToCompany} />}
-            {tab === 'companies' && <CompanyList companies={companies} onRefresh={fetchData} setTab={setTab} isAdmin={isAdmin} navigateToCompany={navigateToCompany} />}
-            {tab === 'calendar' && <CalendarView rounds={rounds} />}
-            {tab === 'logs' && <LogsView logs={logs} onRefresh={fetchData} />}
-            {tab === 'company-detail' && <CompanyDetail companies={companies} rounds={rounds} onRefresh={fetchData} setTab={setTab} isAdmin={isAdmin} selectedCompanyId={selectedCompanyId} />}
+            {tab === 'dashboard' && <Dashboard stats={stats} rounds={rounds} companies={companies} onRefresh={fetchData} setTab={changeTab} navigateToCompany={navigateToCompany} />}
+            {tab === 'companies' && <CompanyList companies={companies} onRefresh={fetchData} setTab={changeTab} isAdmin={isAdmin} navigateToCompany={navigateToCompany} />}
+            {tab === 'calendar' && <CalendarView rounds={rounds} companies={companies} navigateToCompany={navigateToCompany} />}
+            {tab === 'logs' && <LogsView logs={logs} onRefresh={fetchData} companies={companies} navigateToCompany={navigateToCompany} />}
+            {tab === 'company-detail' && <CompanyDetail companies={companies} rounds={rounds} onRefresh={fetchData} setTab={changeTab} isAdmin={isAdmin} selectedCompanyId={selectedCompanyId} />}
           </>
         )}
       </main>
-      <MobileNav tab={tab} setTab={setTab} />
+      <MobileNav tab={tab} setTab={changeTab} />
     </div>
   );
 }
@@ -296,7 +323,7 @@ function Dashboard({ stats, rounds, companies, onRefresh, setTab, navigateToComp
           ) : (
             <div className="space-y-2">
               {upcoming.map(r => (
-                <div key={r.id} className="flex items-center gap-2 sm:gap-3 p-2.5 sm:p-3 bg-gray-50 rounded-lg">
+                <div key={r.id} onClick={() => r.company_id && navigateToCompany(r.company_id)} className="flex items-center gap-2 sm:gap-3 p-2.5 sm:p-3 bg-gray-50 rounded-lg cursor-pointer hover:bg-gray-100 transition-colors">
                   <Countdown date={r.date} time={r.time} />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-gray-800 truncate">{r.company_name}</p>
@@ -349,9 +376,9 @@ function Dashboard({ stats, rounds, companies, onRefresh, setTab, navigateToComp
         ) : (
           <div className="space-y-1">
             {rounds.slice(0, 8).map(r => (
-              <div key={r.id} className="flex items-center gap-2 sm:gap-3 text-sm py-2 sm:py-2.5 border-b border-gray-50 last:border-0">
+              <div key={r.id} onClick={() => r.company_id && navigateToCompany(r.company_id)} className="flex items-center gap-2 sm:gap-3 text-sm py-2 sm:py-2.5 border-b border-gray-50 last:border-0 cursor-pointer hover:bg-gray-50 rounded-lg px-1 -mx-1 transition-colors">
                 <StatusBadge status={r.status} />
-                <span className="font-medium text-gray-700 truncate">{r.company_name}</span>
+                <span className="font-medium text-gray-700 truncate hover:text-indigo-600 transition-colors">{r.company_name}</span>
                 <span className="text-gray-400 truncate hidden sm:inline">{r.name}</span>
                 <span className="text-gray-300 ml-auto text-[11px] sm:text-xs whitespace-nowrap">{r.date ? formatDate(r.date) : 'TBD'} {r.time || ''}</span>
               </div>
@@ -495,7 +522,7 @@ function CompanyForm({ company, onClose, onSave }) {
 
   return (
     <div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 p-0 sm:p-4" onClick={onClose}>
-      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full sm:max-w-lg p-5 sm:p-6 border border-gray-100 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full sm:max-w-lg p-5 pb-24 sm:p-6 sm:pb-6 border border-gray-100 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4 sm:mb-5">
           <h3 className="text-base font-semibold text-gray-800">{company ? 'Edit' : 'Add'} Company</h3>
           <button onClick={onClose} className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-300 hover:text-gray-500 hover:bg-gray-100 transition-all">
@@ -687,7 +714,7 @@ function RoundForm({ round, companyId, onClose, onSave }) {
 
   return (
     <div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 p-0 sm:p-4" onClick={onClose}>
-      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full sm:max-w-lg p-5 sm:p-6 border border-gray-100 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full sm:max-w-lg p-5 pb-24 sm:p-6 sm:pb-6 border border-gray-100 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4 sm:mb-5">
           <h3 className="text-base font-semibold text-gray-800">{round ? 'Edit' : 'Add'} Round</h3>
           <button onClick={onClose} className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-300 hover:text-gray-500 hover:bg-gray-100 transition-all">
@@ -736,7 +763,11 @@ function RoundForm({ round, companyId, onClose, onSave }) {
 
 /* ─────────── CALENDAR VIEW ─────────── */
 
-function CalendarView({ rounds }) {
+function CalendarView({ rounds, companies, navigateToCompany }) {
+  const findCompanyId = (companyName) => {
+    const c = companies?.find(co => co.name === companyName);
+    return c?.id || c?._id;
+  };
   const today = new Date();
   const [month, setMonth] = useState(today.getMonth());
   const [year, setYear] = useState(today.getFullYear());
@@ -796,7 +827,7 @@ function CalendarView({ rounds }) {
               <div key={day} className={`min-h-[48px] sm:min-h-[80px] p-1 sm:p-1.5 rounded-lg border ${isToday ? 'border-indigo-300 bg-indigo-50' : 'border-gray-100'} hover:border-indigo-200 transition-colors`}>
                 <p className={`text-[10px] sm:text-xs font-medium mb-0.5 sm:mb-1 ${isToday ? 'text-indigo-600' : 'text-gray-400'}`}>{day}</p>
                 {dayRounds.slice(0, window.innerWidth < 640 ? 1 : 2).map(r => (
-                  <div key={r.id} className={`text-[8px] sm:text-[10px] px-1 sm:px-1.5 py-0.5 rounded mb-0.5 truncate font-medium ${
+                  <div key={r.id} onClick={(e) => { e.stopPropagation(); const cid = r.company_id || findCompanyId(r.company_name); if (cid) navigateToCompany(cid); }} className={`text-[8px] sm:text-[10px] px-1 sm:px-1.5 py-0.5 rounded mb-0.5 truncate font-medium cursor-pointer hover:opacity-80 ${
                     r.status === 'completed' ? 'bg-emerald-50 text-emerald-600' :
                     r.status === 'cancelled' ? 'bg-red-50 text-red-500' :
                     'bg-indigo-50 text-indigo-600'
@@ -817,15 +848,18 @@ function CalendarView({ rounds }) {
           <p className="text-sm text-gray-400 text-center py-6">No rounds this month</p>
         ) : (
           <div className="space-y-1.5">
-            {monthRounds.map(r => (
-              <div key={r.id} className="flex items-center gap-2 sm:gap-3 p-2 sm:p-2.5 rounded-lg hover:bg-gray-50 transition-all text-sm">
+            {monthRounds.map(r => {
+              const cid = r.company_id || findCompanyId(r.company_name);
+              return (
+              <div key={r.id} onClick={() => cid && navigateToCompany(cid)} className="flex items-center gap-2 sm:gap-3 p-2 sm:p-2.5 rounded-lg hover:bg-gray-50 transition-all text-sm cursor-pointer">
                 <span className="text-xs font-mono text-gray-400 w-5 sm:w-7 text-right">{new Date(r.date).getDate()}</span>
                 <StatusBadge status={r.status} />
-                <span className="font-medium text-gray-700 truncate">{r.company_name}</span>
+                <span className="font-medium text-gray-700 truncate hover:text-indigo-600 transition-colors">{r.company_name}</span>
                 <span className="text-gray-400 truncate hidden sm:inline">{r.name}</span>
                 <span className="text-gray-300 ml-auto text-xs whitespace-nowrap">{r.time || ''}</span>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -835,7 +869,11 @@ function CalendarView({ rounds }) {
 
 /* ─────────── LOGS VIEW ─────────── */
 
-function LogsView({ logs, onRefresh }) {
+function LogsView({ logs, onRefresh, companies, navigateToCompany }) {
+  const findCompanyId = (name) => {
+    const c = companies?.find(co => co.name === name);
+    return c?.id || c?._id;
+  };
   const actionIcons = {
     create: { icon: '+', color: 'bg-emerald-50 text-emerald-600 border-emerald-200' },
     update: { icon: '✎', color: 'bg-amber-50 text-amber-600 border-amber-200' },
@@ -881,7 +919,7 @@ function LogsView({ logs, onRefresh }) {
                       </p>
                     </div>
                   )}
-                  <div className="px-3 sm:px-5 py-3 sm:py-3.5 hover:bg-gray-50/50 transition-colors">
+                  <div onClick={() => { if (log.entity === 'company') { const cid = findCompanyId(log.entityName); if (cid) navigateToCompany(cid); } }} className={`px-3 sm:px-5 py-3 sm:py-3.5 hover:bg-gray-50/50 transition-colors ${log.entity === 'company' ? 'cursor-pointer' : ''}`}>
                     <div className="flex items-start gap-2.5 sm:gap-3">
                       <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg border flex items-center justify-center text-xs sm:text-sm font-bold flex-shrink-0 mt-0.5 ${style.color}`}>
                         {style.icon}
@@ -891,7 +929,7 @@ function LogsView({ logs, onRefresh }) {
                           <span className="text-[11px] sm:text-xs font-medium px-1.5 sm:px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 capitalize">{log.action}</span>
                           <span className="text-[11px] sm:text-xs text-gray-400">{entityIcons[log.entity]} {log.entity}</span>
                         </div>
-                        <p className="text-xs sm:text-sm text-gray-700 mt-1 font-medium">{log.entityName}</p>
+                        <p className={`text-xs sm:text-sm text-gray-700 mt-1 font-medium ${log.entity === 'company' ? 'hover:text-indigo-600 transition-colors' : ''}`}>{log.entityName}</p>
                         {log.details && <p className="text-[11px] sm:text-xs text-gray-400 mt-0.5 truncate">{log.details}</p>}
                       </div>
                       <div className="text-right flex-shrink-0">
