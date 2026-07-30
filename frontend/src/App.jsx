@@ -907,9 +907,11 @@ function CalendarView({ rounds, companies, navigateToCompany }) {
               <div key={r.id} onClick={() => cid && navigateToCompany(cid)} className="flex items-center gap-2 sm:gap-3 p-2 sm:p-2.5 rounded-lg hover:bg-gray-50 transition-all text-sm cursor-pointer">
                 <span className="text-xs font-mono text-gray-400 w-5 sm:w-7 text-right">{new Date(r.date).getDate()}</span>
                 <StatusBadge status={r.status} />
-                <span className="font-medium text-gray-700 truncate hover:text-indigo-600 transition-colors">{r.company_name}</span>
-                <span className="text-gray-400 truncate hidden sm:inline">{r.name}</span>
-                <span className="text-gray-300 ml-auto text-xs whitespace-nowrap">{r.time || ''}</span>
+                <div className="flex-1 min-w-0">
+                  <span className="font-medium text-gray-700 truncate hover:text-indigo-600 transition-colors block">{r.company_name}</span>
+                  <span className="text-[11px] sm:text-xs text-gray-400 truncate block">{r.name}</span>
+                </div>
+                <span className="text-gray-300 ml-auto text-xs whitespace-nowrap flex-shrink-0">{r.time || ''}</span>
               </div>
               );
             })}
