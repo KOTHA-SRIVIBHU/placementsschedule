@@ -49,15 +49,27 @@ app.post('/api/companies', async (req, res) => {
   const { name, role, package: pkg, eligibility, location, notes, status } = req.body;
   if (!name) return res.status(400).json({ error: 'Company name is required' });
   const company = await Company.create({ name, role, eligibility, package: pkg, location, notes, status });
-  await createLog('create', 'company', name, `Created company "${name}" with role "${role || 'N/A'}"`);
+  const parts = [`Role: ${role || '—'}`, `Package: ${pkg || '—'}`, `Status: ${status || 'yet_to_start'}`];
+  if (location) parts.push(`Location: ${location}`);
+  if (eligibility) parts.push(`Eligibility: ${eligibility}`);
+  await createLog('create', 'company', name, parts.join(' · '));
   res.status(201).json({ ...company.toObject(), id: company._id });
 });
 
 app.put('/api/companies/:id', async (req, res) => {
   await connectDB();
   const { name, role, package: pkg, eligibility, location, notes, status } = req.body;
+  const old = await Company.findById(req.params.id).lean();
   const company = await Company.findByIdAndUpdate(req.params.id, { name, role, eligibility, package: pkg, location, notes, status }, { new: true }).lean();
-  await createLog('update', 'company', name, `Updated company "${name}" — status: ${status || 'N/A'}`);
+  const changes = [];
+  if (old.name !== name) changes.push(`Name: ${old.name} → ${name}`);
+  if ((old.role || '') !== (role || '')) changes.push(`Role: ${old.role || '—'} → ${role || '—'}`);
+  if ((old.package || '') !== (pkg || '')) changes.push(`Package: ${old.package || '—'} → ${pkg || '—'}`);
+  if ((old.status || '') !== (status || '')) changes.push(`Status: ${old.status} → ${status}`);
+  if ((old.location || '') !== (location || '')) changes.push(`Location: ${old.location || '—'} → ${location || '—'}`);
+  if ((old.eligibility || '') !== (eligibility || '')) changes.push(`Eligibility: ${old.eligibility || '—'} → ${eligibility || '—'}`);
+  if ((old.notes || '') !== (notes || '')) changes.push('Notes updated');
+  await createLog('update', 'company', name, changes.length ? changes.join(' · ') : 'No field changes');
   res.json({ ...company, id: company._id });
 });
 
@@ -97,16 +109,28 @@ app.post('/api/rounds', async (req, res) => {
   if (!company_id || !name) return res.status(400).json({ error: 'Company ID and round name are required' });
   const company = await Company.findById(company_id).lean();
   const round = await Round.create({ company: company_id, name, date: date || '', time: time || '', status: status || 'not_announced', venue: venue || '', notes: notes || '' });
-  await createLog('create', 'round', name, `Added round "${name}" for ${company?.name || 'Unknown'}`);
+  const parts = [`Company: ${company?.name || 'Unknown'}`, `Status: ${status || 'not_announced'}`];
+  if (date) parts.push(`Date: ${date}`);
+  if (time) parts.push(`Time: ${time}`);
+  if (venue) parts.push(`Venue: ${venue}`);
+  await createLog('create', 'round', name, parts.join(' · '));
   res.status(201).json({ ...round.toObject(), id: round._id, company_id: round.company });
 });
 
 app.put('/api/rounds/:id', async (req, res) => {
   await connectDB();
   const { name, date, time, status, venue, notes } = req.body;
+  const old = await Round.findById(req.params.id).populate('company', 'name').lean();
   const round = await Round.findByIdAndUpdate(req.params.id, { name, date, time, status, venue, notes }, { new: true }).lean();
-  const company = await Company.findById(round.company).lean();
-  await createLog('update', 'round', name, `Updated round "${name}" for ${company?.name || 'Unknown'} — status: ${status}`);
+  const companyName = old?.company?.name || 'Unknown';
+  const changes = [`Company: ${companyName}`];
+  if ((old.name || '') !== (name || '')) changes.push(`Name: ${old.name} → ${name}`);
+  if ((old.date || '') !== (date || '')) changes.push(`Date: ${old.date || '—'} → ${date || '—'}`);
+  if ((old.time || '') !== (time || '')) changes.push(`Time: ${old.time || '—'} → ${time || '—'}`);
+  if ((old.status || '') !== (status || '')) changes.push(`Status: ${old.status} → ${status}`);
+  if ((old.venue || '') !== (venue || '')) changes.push(`Venue: ${old.venue || '—'} → ${venue || '—'}`);
+  if ((old.notes || '') !== (notes || '')) changes.push('Notes updated');
+  await createLog('update', 'round', name, changes.join(' · '));
   res.json({ ...round, id: round._id, company_id: round.company });
 });
 

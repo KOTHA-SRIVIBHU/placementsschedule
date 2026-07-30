@@ -824,6 +824,7 @@ function CalendarView({ rounds, companies, navigateToCompany }) {
   const today = new Date();
   const [month, setMonth] = useState(today.getMonth());
   const [year, setYear] = useState(today.getFullYear());
+  const [selectedDay, setSelectedDay] = useState(null);
 
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const firstDay = new Date(year, month, 1).getDay();
@@ -877,10 +878,10 @@ function CalendarView({ rounds, companies, navigateToCompany }) {
             const dayRounds = roundsByDate[day] || [];
             const isToday = day === today.getDate() && month === today.getMonth() && year === today.getFullYear();
             return (
-              <div key={day} className={`min-h-[48px] sm:min-h-[80px] p-1 sm:p-1.5 rounded-lg border ${isToday ? 'border-indigo-300 bg-indigo-50' : 'border-gray-100'} hover:border-indigo-200 transition-colors`}>
+              <div key={day} onClick={() => dayRounds.length > 0 && setSelectedDay(day)} className={`min-h-[48px] sm:min-h-[80px] p-1 sm:p-1.5 rounded-lg border ${isToday ? 'border-indigo-300 bg-indigo-50' : 'border-gray-100'} hover:border-indigo-200 transition-colors ${dayRounds.length > 0 ? 'cursor-pointer' : ''}`}>
                 <p className={`text-[10px] sm:text-xs font-medium mb-0.5 sm:mb-1 ${isToday ? 'text-indigo-600' : 'text-gray-400'}`}>{day}</p>
                 {dayRounds.slice(0, window.innerWidth < 640 ? 1 : 2).map(r => (
-                  <div key={r.id} onClick={(e) => { e.stopPropagation(); const cid = r.company_id || findCompanyId(r.company_name); if (cid) navigateToCompany(cid); }} className={`text-[8px] sm:text-[10px] px-1 sm:px-1.5 py-0.5 rounded mb-0.5 truncate font-medium cursor-pointer hover:opacity-80 ${
+                  <div key={r.id} className={`text-[8px] sm:text-[10px] px-1 sm:px-1.5 py-0.5 rounded mb-0.5 truncate font-medium ${
                     r.status === 'completed' ? 'bg-emerald-50 text-emerald-600' :
                     r.status === 'cancelled' ? 'bg-red-50 text-red-500' :
                     'bg-indigo-50 text-indigo-600'
@@ -894,6 +895,45 @@ function CalendarView({ rounds, companies, navigateToCompany }) {
           })}
         </div>
       </div>
+
+      {/* Day Detail Popup */}
+      {selectedDay && roundsByDate[selectedDay] && (
+        <div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 p-0 sm:p-4" onClick={() => setSelectedDay(null)}>
+          <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full sm:max-w-lg p-5 pb-24 sm:p-6 sm:pb-6 border border-gray-100 max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-base font-semibold text-gray-800">{months[month]} {selectedDay}, {year}</h3>
+                <p className="text-xs text-gray-400 mt-0.5">{roundsByDate[selectedDay].length} round{roundsByDate[selectedDay].length !== 1 ? 's' : ''}</p>
+              </div>
+              <button onClick={() => setSelectedDay(null)} className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-300 hover:text-gray-500 hover:bg-gray-100 transition-all">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+            <div className="space-y-2">
+              {roundsByDate[selectedDay].map(r => {
+                const cid = r.company_id || findCompanyId(r.company_name);
+                return (
+                  <div key={r.id} onClick={() => { if (cid) { setSelectedDay(null); navigateToCompany(cid); } }} className="bg-gray-50 rounded-xl p-3 sm:p-4 hover:bg-gray-100 transition-colors cursor-pointer">
+                    <div className="flex items-start justify-between gap-2 mb-1.5">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-gray-800 truncate">{r.company_name}</p>
+                        <p className="text-xs text-gray-500 mt-0.5">{r.name}</p>
+                      </div>
+                      <StatusBadge status={r.status} />
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] sm:text-xs text-gray-400 mt-2 flex-wrap">
+                      {r.time && <span className="flex items-center gap-1">🕒 {r.time}</span>}
+                      {r.venue && <span className="flex items-center gap-1 truncate">📍 {r.venue}</span>}
+                      {!r.time && !r.venue && <span className="text-gray-300">No time/venue set</span>}
+                    </div>
+                    {r.notes && <p className="text-[11px] text-gray-400 mt-1.5 line-clamp-2">{r.notes}</p>}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="bg-white rounded-xl border border-gray-100 p-4 sm:p-5">
         <h3 className="text-sm font-semibold text-gray-700 mb-3">This month</h3>
